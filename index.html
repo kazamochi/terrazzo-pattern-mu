@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>terrazzo-pattern-mu — テラゾー柄の背景素材ジェネレーター</title>
+<meta name="description" content="石の欠片が散ったテラゾー柄の背景を、色合い・欠片の数・大きさを変えてSVG / PNG / CSSで持ち帰れる小さな素材ジェネレーター。">
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+         background: #f4efe6; color: #33302a; }
+  main { max-width: 960px; margin: 0 auto; padding: 28px 18px 56px; }
+  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: .02em; }
+  .lead { margin: 0 0 20px; line-height: 1.7; color: #5a554b; }
+  #preview { border-radius: 14px; overflow: hidden; border: 1px solid #ddd3c0;
+             box-shadow: 0 6px 24px rgba(80,70,50,.14); line-height: 0; }
+  #preview svg { width: 100%; height: auto; display: block; }
+  .panel { background: #fffdf8; border: 1px solid #e3dac7; border-radius: 14px;
+           padding: 18px; margin-top: 18px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin: 10px 0; }
+  .row label { font-weight: 700; font-size: 14px; min-width: 7.5em; }
+  .palettes { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pal { border: 2px solid transparent; border-radius: 10px; padding: 6px 8px;
+         background: #fff; cursor: pointer; font: inherit; font-size: 13px;
+         display: flex; align-items: center; gap: 6px; }
+  .pal[aria-pressed="true"] { border-color: #b06a45; }
+  .dots { display: inline-flex; }
+  .dots i { width: 13px; height: 13px; border-radius: 3px; display: inline-block;
+            margin-left: -3px; border: 1px solid rgba(0,0,0,.12); }
+  .dots i:first-child { margin-left: 0; }
+  input[type="range"] { width: 180px; }
+  .val { font-variant-numeric: tabular-nums; min-width: 3.5em; }
+  button.act { font: inherit; font-weight: 700; border: 0; border-radius: 10px;
+               padding: 10px 16px; cursor: pointer; background: #b06a45; color: #fff; }
+  button.act.sub { background: #efe7d6; color: #4a4438; }
+  button.act:hover { filter: brightness(1.06); }
+  textarea { width: 100%; min-height: 74px; font-family: ui-monospace, monospace;
+             font-size: 12px; border: 1px solid #ddd3c0; border-radius: 10px; padding: 10px; }
+  .note { font-size: 13px; color: #7a7364; line-height: 1.7; }
+  #msg { font-size: 13px; color: #7a5a3a; min-height: 1.4em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>terrazzo-pattern-mu</h1>
+  <p class="lead">テラゾー柄（石の欠片が散った柄）の背景素材ジェネレーター。
+  Webサイト・スライド・SNS画像を作る人が、色合いと欠片の散らばり方を変えて
+  SVG / PNG / CSSで持ち帰るための小さなツールです。</p>
+
+  <div id="preview" aria-label="テラゾー柄のプレビュー"></div>
+
+  <section class="panel">
+    <div class="row"><label>色合い</label><div class="palettes" id="palettes"></div></div>
+    <div class="row"><label for="count">欠片の数</label>
+      <input type="range" id="count" min="10" max="300" step="5" value="90">
+      <span class="val" id="countVal"></span></div>
+    <div class="row"><label for="size">欠片の大きさ</label>
+      <input type="range" id="size" min="8" max="64" step="1" value="26">
+      <span class="val" id="sizeVal"></span></div>
+    <div class="row"><label for="shape">形</label>
+      <select id="shape">
+        <option value="1200x630" selected>横長 1200×630（OGP・スライド）</option>
+        <option value="1080x1080">正方形 1080×1080（SNS）</option>
+        <option value="1080x1920">縦長 1080×1920（ストーリーズ）</option>
+        <option value="1920x1080">横長 1920×1080（壁紙・背景）</option>
+      </select></div>
+    <div class="row">
+      <button class="act" id="shuffle" type="button">散らばり方を変える</button>
+      <button class="act sub" id="dlSvg" type="button">SVGを保存</button>
+      <button class="act sub" id="dlPng" type="button">PNGを保存</button>
+      <button class="act sub" id="copyCss" type="button">CSSをコピー</button>
+    </div>
+    <div id="msg" role="status"></div>
+    <label for="css" class="note">貼り付け用CSS（コピーできない環境向けに表示しています）</label>
+    <textarea id="css" readonly></textarea>
+    <p class="note">生成はすべてブラウザ内。サーバーへは何も送られません。
+    作った柄は商用・非商用を問わず自由に使えます。欠片は端で切れることがあります
+    （タイル状に繰り返す用途には向いていません）。</p>
+  </section>
+</main>
+<script src="terrazzo-pattern-mu.js"></script>
+<script>
+(function () {
+  "use strict";
+  var state = { seed: 20251225, paletteId: "shiro" };
+  var $ = function (id) { return document.getElementById(id); };
+
+  // パレットのボタン
+  TerrazzoMu.PALETTES.forEach(function (p) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "pal"; b.dataset.id = p.id;
+    b.setAttribute("aria-pressed", p.id === state.paletteId ? "true" : "false");
+    var dots = '<span class="dots"><i style="background:' + p.bg + '"></i>' +
+      p.shards.map(function (c) { return '<i style="background:' + c + '"></i>'; }).join("") +
+      "</span>";
+    b.innerHTML = dots + p.name;
+    b.addEventListener("click", function () {
+      state.paletteId = p.id;
+      document.querySelectorAll(".pal").forEach(function (el) {
+        el.setAttribute("aria-pressed", el.dataset.id === p.id ? "true" : "false");
+      });
+      render();
+    });
+    $("palettes").appendChild(b);
+  });
+
+  function current() {
+    var wh = $("shape").value.split("x");
+    return TerrazzoMu.generate({
+      seed: state.seed, paletteId: state.paletteId,
+      count: Number($("count").value), size: Number($("size").value),
+      width: Number(wh[0]), height: Number(wh[1])
+    });
+  }
+
+  function render() {
+    var r = current();
+    $("preview").innerHTML = r.svg;
+    $("countVal").textContent = $("count").value + " 個";
+    $("sizeVal").textContent = $("size").value + " px";
+    $("css").value = TerrazzoMu.cssDataUri(r.svg);
+  }
+
+  function save(blob, name) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    $("msg").textContent = name + " を保存しました。";
+  }
+
+  $("count").addEventListener("input", render);
+  $("size").addEventListener("input", render);
+  $("shape").addEventListener("change", render);
+  $("shuffle").addEventListener("click", function () {
+    state.seed = Math.floor(Math.random() * 1e9) + 1; render();
+  });
+  $("dlSvg").addEventListener("click", function () {
+    save(new Blob([current().svg], { type: "image/svg+xml" }), "terrazzo-mu.svg");
+  });
+  $("dlPng").addEventListener("click", function () {
+    var r = current();
+    var img = new Image();
+    img.onload = function () {
+      var cv = document.createElement("canvas");
+      cv.width = r.width; cv.height = r.height;
+      cv.getContext("2d").drawImage(img, 0, 0);
+      cv.toBlob(function (blob) { save(blob, "terrazzo-mu.png"); }, "image/png");
+    };
+    img.onerror = function () { $("msg").textContent = "PNGの生成に失敗しました。SVGをお使いください。"; };
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(r.svg);
+  });
+  $("copyCss").addEventListener("click", function () {
+    var css = $("css").value;
+    function done() { $("msg").textContent = "CSSをコピーしました。"; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(css).then(done, function () {
+        $("css").select(); $("msg").textContent = "コピーできませんでした。下の欄から選択してコピーしてください。";
+      });
+    } else {
+      $("css").select();
+      $("msg").textContent = "下の欄を選択しました。コピーしてください。";
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
